@@ -6,6 +6,7 @@ and handles what is new or changed:
 - MBCD survey PDF of a men's SL/GS race (name like 2026-01-11_Adelboden_WC_Men_SL_2Run.pdf)
     -> read automatically, same rules as the original pipeline, stored in data/auto/<SL|GS>/
     -> skipped as 'duplicate' if that race run is already in the data set
+- Lympik course report (PDF from the Lympik app) or GPS course-setting PDF -> read automatically (training)
 - other course documents (GPS sheets / screenshots, Excel, PDFs in another layout)
     -> 'pending': listed on the page and in an issue; they need the OCR + visual check done in a session
 - everything else (women's races, videos, timing files, ...) -> 'ignored'
@@ -23,7 +24,7 @@ import os, re, sys, io, json, hashlib, zipfile, datetime, unicodedata, tempfile,
 
 B = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(B); DATA = os.path.join(ROOT, 'data')
 sys.path.insert(0, B)
-import course, gps_pdf
+import course, gps_pdf, lympik_pdf
 
 def dl(u):
     return u if 'dl=1' in u else re.sub(r'([?&])dl=0', r'\1dl=1', u) if 'dl=0' in u else u + ('&' if '?' in u else '?') + 'dl=1'
@@ -44,6 +45,9 @@ REVIEW_EXT = {'.jpg', '.jpeg', '.png', '.heic', '.xlsx', '.xls', '.xlsm', '.pdf'
 # date of the Dropbox copy the base data set was built from; on the first run, files changed after it are handled as new
 BASE_SOURCES = (2026, 10, 8)
 SKIP_NAMES = {'.ds_store', 'thumbs.db', 'desktop.ini'}
+# version of the PDF readers: when a reader learns a new layout, PDFs set aside as 'ignored' by an older version are
+# read once more (2: Lympik course reports, Nov 2026)
+READER = 2
 
 
 def now():
@@ -156,6 +160,16 @@ def classify(path, blob, keys):
             text = pdf_text(blob)
         except Exception as e:
             return 'pending', 'PDF could not be opened: %s' % (str(e) or type(e).__name__)[:120], None, None
+        if lympik_pdf.is_lympik_text(text):
+            with tempfile.NamedTemporaryFile(suffix='.pdf') as t:
+                t.write(blob); t.flush()
+                try:
+                    disc, c = lympik_pdf.from_pdf(t.name, path)
+                except Exception as e:
+                    return 'pending', 'Lympik course report could not be read automatically: %s' % (str(e) or type(e).__name__)[:140], None, None
+            if course.key(c) in keys[disc]:
+                return 'duplicate', 'training course already in the data set', disc, None
+            return 'added', 'Lympik course report read automatically (%d gates, %d regular)' % (len(c['gates']), c['m']['nreg']), disc, c
         if gps_pdf.is_gps_pdf_text(text):
             with tempfile.NamedTemporaryFile(suffix='.pdf') as t:
                 t.write(blob); t.flush()
@@ -224,8 +238,11 @@ def main():
         seen.add(path)
         data = zf.read(zi); sha = hashlib.sha1(data).hexdigest()
         old = man.get(path)
-        # unchanged file: skip, except a PDF still waiting for review (the reader may have been improved since)
-        if old and old['sha'] == sha and not (old.get('status') == 'pending' and data[:5] == b'%PDF-'):
+        # unchanged file: skip, except a PDF still waiting for review or set aside by an older reader version
+        # (the reader may have been improved since)
+        recheck = data[:5] == b'%PDF-' and (old or {}).get('status') in ('pending', 'ignored') and \
+            (old.get('status') == 'pending' or old.get('rv', 1) < READER)
+        if old and old['sha'] == sha and not recheck:
             continue
         changed = True
         if baseline and not newer_survey(path, newest) and zi.date_time[:3] < BASE_SOURCES:
@@ -235,8 +252,11 @@ def main():
             stt, note, disc, c = classify(path, data, keys)
         except Exception:
             stt, note, disc, c = 'pending', 'error while reading: ' + traceback.format_exc().strip().splitlines()[-1][:160], None, None
+        if old and old['sha'] == sha and old.get('status') == 'ignored' and stt == 'ignored':
+            old['rv'] = READER   # re-read, still nothing for the page: keep its first note and date
+            continue
         if old and old['sha'] != sha: note = 'changed in Dropbox; ' + note
-        man[path] = {'sha': sha, 'status': stt, 'note': note, 'seen': t}
+        man[path] = {'sha': sha, 'status': stt, 'note': note, 'seen': t, 'rv': READER}
         if stt == 'added':
             stem = re.sub(r'[^\w.-]+', '_', os.path.splitext(os.path.basename(path))[0]).strip('_')
             fn = os.path.join(DATA, 'auto', disc, '%s_%s_%s.json' % (c['date'], stem[:60], sha[:6]))
