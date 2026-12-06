@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: '17 4 * * *'        # every day 05:17 Swiss winter time (06:17 summer time)
   workflow_dispatch:             # "Run workflow" button in the Actions tab
+    inputs:
+      pdf_url:
+        description: 'Optional: download link of one survey PDF that is not in the Dropbox yet'
+        required: false
+        default: ''
+      pdf_name:
+        description: 'File name for it, e.g. 2026-12-06_Beaver-Creek_WC_Men_GS_1Run.pdf'
+        required: false
+        default: ''
   push:                          # publishes the committed (already encrypted) index.html
     branches: [main]
     paths: ['index.html', 'version.json', '.github/workflows/**']
@@ -49,6 +58,9 @@ jobs:
       - name: Check Dropbox folder
         id: sync
         if: github.event_name != 'push'
+        env:
+          EXTRA_PDF_URL: ${{ github.event.inputs.pdf_url }}
+          EXTRA_PDF_NAME: ${{ github.event.inputs.pdf_name }}
         run: python build/sync_dropbox.py
 
       - name: Build page

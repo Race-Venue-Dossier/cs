@@ -222,6 +222,17 @@ def main():
     for x in src:
         blob = open(x['zip'], 'rb').read() if 'zip' in x else download(x['url'])
         zips.append((zipfile.ZipFile(io.BytesIO(blob)), x['prefix'], x.get('rename', [])))
+    # single survey PDF handed over by hand (workflow input pdf_url/pdf_name, e.g. a short-lived download link of
+    # a race that is not in the Dropbox yet): read like a Dropbox file under 'manual/', never counted as removed
+    xu, xn = os.environ.get('EXTRA_PDF_URL', '').strip(), os.path.basename(os.environ.get('EXTRA_PDF_NAME', '').strip())
+    if xu and xn:
+        with urllib.request.urlopen(urllib.request.Request(xu, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60) as r:
+            pdf = r.read()
+        if pdf[:5] != b'%PDF-': raise SystemExit('pdf_url did not return a PDF')
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z: z.writestr(xn, pdf)
+        zips.append((zipfile.ZipFile(io.BytesIO(buf.getvalue())), 'manual/', []))
+        print('manual PDF: %d bytes' % len(pdf))
     man_p = os.path.join(DATA, 'manifest.json'); st_p = os.path.join(DATA, 'status.json')
     man = load(man_p, {}); status = load(st_p, {})
     baseline = a.baseline or not man
@@ -266,7 +277,7 @@ def main():
             added.append(path)
         elif stt == 'pending':
             new_pending.append(path)
-    prefixes = {pre for _, pre, _ in zips}
+    prefixes = {pre for _, pre, _ in zips} - {'manual/'}
     def folder(p):   # prefix of the shared folder a manifest path belongs to (longest match, '' = first folder)
         return max((q for q in prefixes | {''} if p.startswith(q)), key=len)
     # a file counts as removed only when its own folder was checked and no longer holds it
