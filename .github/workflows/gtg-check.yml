@@ -1,0 +1,50 @@
+name: New Gate-to-Gate race courses
+
+# Checks every 20 minutes whether Gate-to-Gate published new race courses (kurs/rennkurse.json, written
+# after every new coach report). If so, the daily update runs right away, so the common reference ref.json
+# already contains the new race when the coaches open the coach link - not only the next morning (Vonsie, 07.12.2026).
+on:
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: gtg-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: Compare with the last version used
+        id: cmp
+        run: |
+          curl -fsSL --retry 3 -H 'Cache-Control: no-cache' "https://gate-to-gate.github.io/gtg-app/kurs/rennkurse.json?t=$(date +%s)" -o rk.json
+          python3 -c "import json;json.load(open('rk.json'))"
+          NEW=$(sha256sum rk.json | cut -d' ' -f1)
+          OLD=$(cat .github/gtg_rennkurse.sha 2>/dev/null || true)
+          echo "old=$OLD new=$NEW"
+          if [ "$NEW" = "$OLD" ]; then echo "changed=0" >> "$GITHUB_OUTPUT"; else echo "changed=1" >> "$GITHUB_OUTPUT"; echo "$NEW" > .github/gtg_rennkurse.sha; fi
+      # an update that is running would fail to push after our commit: then wait for the next check (sha not stored)
+      - name: Remember this version and start the update (builds ref.json)
+        if: steps.cmp.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BUSY=$(gh run list -R ${{ github.repository }} --workflow update.yml --limit 5 --json status --jq '[.[]|select(.status!="completed")]|length')
+          if [ "$BUSY" != "0" ]; then echo "update is running - next check starts it"; exit 0; fi
+          git config user.name "course-setting bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/gtg_rennkurse.sha
+          git commit -q -m "Gate-to-Gate race courses changed: update started"
+          ok=0; for i in 1 2 3; do git pull --rebase -q && git push -q && ok=1 && break; sleep 5; done
+          [ "$ok" = 1 ] || exit 1
+          gh workflow run update.yml -R ${{ github.repository }}
