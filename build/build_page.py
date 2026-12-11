@@ -1,8 +1,12 @@
 """Builds _build/page.html (English men's SL/GS course-setting page) from the frozen base data set, the survey
 PDFs added automatically from Dropbox (data/auto/) and the sync status (data/status.json).
-Derived from build_all_html.py of the original workshop; the page itself is unchanged."""
+Derived from build_all_html.py of the original workshop; the page itself is unchanged.
+
+With --ec: the same page for the men's Europa Cup slalom races (data/ec/courses_sl.json from build/ec_courses.py),
+written to _build/ec.html (published encrypted as ec/index.html). Slalom only, no discipline switch."""
 import json, re, sys, os, glob, html, datetime
 B=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.dirname(B); DATA=os.path.join(ROOT,'data')
+EC='--ec' in sys.argv
 PG=os.path.join(DATA,'page')   # page template, modules and English texts: in the encrypted data store (they name training venues and dates)
 old=open(PG+'/template.html',encoding='utf-8').read().split('\n')
 def L(a,b): return '\n'.join(old[a-1:b])
@@ -13,7 +17,7 @@ head=L(1,221)
 head=head.replace('<title>Kurssetzungen 2025/26</title>','<title>Kurssetzungen Männer · Slalom</title>')
 head=head.replace('<span>Kurssetzungs-Analyse</span>','<span>Kurssetzungen · Männer</span>')
 a='<nav class="tabs"'; assert head.count(a)==1
-head=head.replace(a,'<div class="seg disc" id="discSw" role="group" aria-label="Disziplin"></div>\n    '+a)
+head=head.replace(a,'<div class="seg disc" id="discSw" role="group" aria-label="Disziplin"'+(' style="display:none"' if EC else '')+'></div>\n    '+a)
 css_add='''.minis3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 24px}
 @media (max-width:1000px){.minis3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.minis3{grid-template-columns:minmax(0,1fr)}}
@@ -170,14 +174,19 @@ def pack(C):
                      'lab':c['label'],'pi':c['piste'],'st':c['setter'],'src':c['src'],'fin':fin,'G':G,'rc':1 if c.get('recon') else 0})
     return data
 def courses(d):
+    if EC:
+        C=json.load(open(DATA+'/ec/courses_%s.json'%d.lower(),encoding='utf-8'))
+        C.sort(key=lambda c:(c['date'],c['kind'],c['venue'],c['run'],c['label'],c['file']))
+        return C
     C=json.load(open(DATA+'/base/courses_%s.json'%d.lower(),encoding='utf-8'))
     for f in sorted(glob.glob(DATA+'/auto/%s/*.json'%d)):
         C.append(json.load(open(f,encoding='utf-8')))
     C.sort(key=lambda c:(c['date'],c['kind'],c['venue'],c['run'],c['label'],c['file']))
     return C
-COURSES={'SL':courses('SL'),'GS':courses('GS')}
-data={'SL':pack(COURSES['SL']),'GS':pack(COURSES['GS'])}
-meta={'SL':json.load(open(DATA+'/base/meta_sl.json')),'GS':json.load(open(DATA+'/base/meta_gs.json'))}
+DISCS=['SL'] if EC else ['SL','GS']
+COURSES={d:courses(d) for d in DISCS}
+data={d:pack(COURSES[d]) for d in DISCS}
+meta={d:json.load(open(DATA+'/base/meta_%s.json'%d.lower())) for d in DISCS}
 dj=json.dumps(data,ensure_ascii=False,separators=(',',':')); mj=json.dumps(meta,separators=(',',':'))
 svg=open(ROOT+'/assets/logo.svg',encoding='utf-8').read()
 vb=re.search(r'viewBox="([^"]+)"',svg).group(1)
@@ -190,6 +199,7 @@ page=page.replace('/*__ZONES__*/null',json.dumps(ZONES,separators=(',',':')))
 # seasons offered in the filters follow the data (a race of a new season added from Dropbox shows up there too)
 for d,lit in (('SL',"seasons:['23/24','24/25','25/26']"),('GS',"seasons:['24/25','25/26']")):
     assert page.count(lit)==1,lit
+    if d not in COURSES: continue
     ss=sorted({c['season'] for c in COURSES[d]},key=lambda x:int(x[:2]))
     page=page.replace(lit,'seasons:'+json.dumps(ss).replace('"',"'").replace(', ',','))
     yl={'SL':"years:'2023/24–2025/26'",'GS':"years:'2024/25–2025/26'"}[d]; assert page.count(yl)==1,yl
@@ -205,22 +215,64 @@ def status_html():
         if not v: return None
         t=datetime.datetime.fromisoformat(v.replace('Z','+00:00'))
         return t.astimezone(datetime.timezone(datetime.timedelta(hours=1))).strftime('%d.%m.%Y %H:%M')
-    parts=['Data: %d slalom and %d giant slalom courses'%(n['SL'],n['GS'])]
+    parts=['Data: %d slalom and %d giant slalom courses'%(n['SL'],n.get('GS',0))]
     if auto: parts.append('%d added from Dropbox since the workshop'%auto)
     if ts(S_.get('checked')): parts.append('Dropbox checked %s'%ts(S_['checked']))
     pend=S_.get('pending',[])
     out='<style>.ks-status{max-width:1440px;margin:0 auto;padding:4px 24px 28px;font-size:11.5px;color:var(--muted);line-height:1.6}.ks-status details{margin-top:4px}.ks-status summary{cursor:pointer;color:var(--ink-2);font-weight:700}.ks-status ul{margin:4px 0 0;padding-left:18px}@media print{.ks-status{display:none}}</style>\n'
+    if EC: return out+'<footer class="ks-status">'+html.escape('Data: %d Europa Cup slalom race runs (men)'%n['SL'])+'</footer>\n'
     out+='<footer class="ks-status">'+html.escape(' · '.join(parts))
     if pend:
         out+='<details><summary>%d new file%s in Dropbox under review (not yet in the analysis)</summary><ul>'%(len(pend),'' if len(pend)==1 else 's')
         out+=''.join('<li>%s</li>'%html.escape(p['path']) for p in pend)+'</ul></details>'
     return out+'</footer>\n'
+def ec_page(page):
+    """Europa Cup page: one discipline, own saved view, no championship bands, own method text (English)"""
+    page=rep(page,"var DISCS = ['SL','GS'];","var DISCS = ['SL'];")
+    page=rep(page,"localStorage.getItem('kstech1')","localStorage.getItem('kstech1ec')")
+    page=rep(page,"localStorage.setItem('kstech1'","localStorage.setItem('kstech1ec'")
+    page=rep(page,"function serName(c){return ","function serName(c){return c.series==='EC'?'Europa Cup':")
+    a="var bands=s==='25/26'?"; assert page.count(a)==1; page=page.replace(a,"var bands=[],_wcBands=s==='25/26'?")
+    # no training courses on this page: training-only cards, the race/training filter and the venue-view toggle go
+    assert not any(c['kind']=='T' for c in COURSES['SL'])
+    page=rep(page,"function fold(id,title,subt,ctl,defOpen,build){","function fold(id,title,subt,ctl,defOpen,build){if(['cmp','prep','tblT'].indexOf(id)>=0)return document.createDocumentFragment();")
+    page=rep(page,"F.append(seg('Typ','kind',[['ALL','Alle'],['R','Rennen'],['T','Training']]));","")
+    page=rep(page,"[tog,pair('rankSel'","[pair('rankSel'")
+    page=rep(page,"var refs=[{name:'Ø Rennen',color:'var(--s1)',list:RR},{name:'Ø Training',color:'var(--s2)',list:RT}];","var refs=[{name:'Ø Rennen',color:'var(--s1)',list:RR}];")
+    page=rep(page,"\n</style>","\n.grid2>:only-child{grid-column:1/-1}\n</style>")
+    i=page.index('function methodSL(p,blk,nR,nT,nG){'); j=page.index('function methodGS(p,blk,nR,nT,nG){')
+    n=len(COURSES['SL']); nx=sum(1 for c in COURSES['SL'] if c.get('recon'))
+    ss=sorted({c['season'] for c in COURSES['SL']},key=lambda x:int(x[:2]))
+    page=page[:i]+'''function methodSL(p,blk,nR,nT,nG){
+  p.append(blk(%s,[
+    nR+%s+nG+%s,
+    %s,
+    %s,
+    %s]));
+  p.append(blk('Key figures',[
+    'Gate distance: slope distance from the previous gate.',
+    'Offset: lateral offset from the line between the previous and the next gate, in plan view.',
+    'Angle: change of direction at the gate in plan view, as an absolute value.',
+    'Pitch: height difference per slope distance.',
+    'Share of figures: gates in flushes, hairpins and verticals relative to all gates.']));
+  p.append(blk('Regular open gates',[
+    'Mean distance, offset and angle, spread, min/max and distributions count regular open gates only.',
+    'Regular means: gate open, gate before and after open, distance of all three within 20%% of the course median, angle and offset measured.',
+    'Not counted: figures, the gates directly before and after them, first and last gate, gates with strongly deviating distance and their neighbours. The reason is given in the gate list.',
+    'Same rules as on the World Cup page, so the values of both pages can be compared directly.']));
+}
+'''%(json.dumps('Source'),json.dumps(' Europa Cup race runs (men, slalom) %s to %s, together '%('20%s/%s'%(ss[0][:2],ss[0][3:]),'20%s/%s'%(ss[-1][:2],ss[-1][3:]))),json.dumps(' gates.'),
+     json.dumps('Survey of the EC team (PDF with gate table and course plan, from 2025/26 Excel with the gate table): gate type, gate colour, distance, offset, angle, pitch, hairpin and vertical widths.'),
+     json.dumps('%d runs come as Excel without a course plan: the plan is rebuilt from distances, pitches and angles (checked on EC runs with a measured plan: 1 to 3 m off over a 600 m course). Gate values are taken as measured.'%nx),
+     json.dumps('No training courses yet. Two files name run 1 and run 2 with different dates (Berchtesgaden 18/19 Jan 2025, Crans-Montana 12/13 Jan 2026); dates are taken from the file names.'))+page[j:]
+    return page
 def finish(page,dj,lang):
     page=page.replace('<!--__LOGO__-->',logo).replace('/*__DATA__*/null',dj).replace('/*__META__*/null',mj)
     full=('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'%lang
           +page.replace('</style>\n\n<header','</style>\n</head>\n<body>\n<header',1)+'</body>\n</html>\n')
     assert '</head>\n<body>' in full
     return page,full
+if EC: page=ec_page(page)
 # ---- English
 sys.path.insert(0,PG); import i18n_all_en as T
 en=page
@@ -292,11 +344,22 @@ MOBILE_JS = """<script>(function(){
 assert en_full.count('</head>') == 1
 en_full = en_full.replace('</head>', MOBILE_CSS + '</head>', 1)
 en_full=en_full.replace('</body>\n</html>\n',status_html()+MOBILE_JS+'</body>\n</html>\n',1)
+if EC:
+    for a,b in (("<title>Course Setting Men · Slalom</title>","<title>Course Setting Europa Cup · Men · Slalom</title>"),
+                ("<span>Course setting · Men</span>","<span>Course setting · Europa Cup · Men</span>"),
+                # visible texts that name training courses (none on this page)
+                ("LR.length+' race runs · '+LT.length+' trainings · '+sum(","LR.length+' race runs · '+sum("),
+                ("'Run 1 / training'","'Run 1'"),
+                ("'Races: mean of the runs, connected. Training: one dot per day and venue. Bar = smal","'Races: mean of the runs, connected. Bar = smal"),
+                ("' race runs and '+RT.length+' training courses. Grey band","' race runs. Grey band"),
+                ("' per zone, next to Ø races and Ø training.'","' per zone, next to Ø races.'"),
+                ("' race runs · '+of(L,'T').length+' training courses'","' race runs'")):
+        assert en_full.count(a)==1,a; en_full=en_full.replace(a,b)
 os.makedirs(ROOT+'/_build',exist_ok=True)
-open(ROOT+'/_build/page.html','w',encoding='utf-8').write(en_full)   # plain page; published only encrypted (build/encrypt.py)
+open(ROOT+'/_build/'+('ec.html' if EC else 'page.html'),'w',encoding='utf-8').write(en_full)   # plain page; published only encrypted (build/encrypt.py)
 # leftovers: literals that still look German
 lits=sorted(set(re.findall(r"'((?:[^'\\\n]|\\.)*)'",body)))
 rx=re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|mit|von|für|nicht|Tor|Tore|Toren|Kurs|Kurse|Lauf|Läufe|Rennen|Abstand|Winkel|Neigung|Saison|Ort|Alle|kein|keine|pro|zum|im|als|aus|auf|Figur|Figuren|Teil|Datum|Quelle|Mittel|Auswahl|Klick|gewertet|Vergleich)\b")
 left=[l for l in lits if rx.search(l) and not l.startswith('<')]
-print('courses SL',len(COURSES['SL']),'GS',len(COURSES['GS']),'page',len(en_full))
+print(('EC ' if EC else '')+'courses '+' '.join('%s %d'%(d,len(COURSES[d])) for d in DISCS),'page',len(en_full))
 if left: sys.exit('German text left on the English page: %r'%left)

@@ -5,12 +5,14 @@ import os, sys, json, glob
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DATA = os.path.join(ROOT, 'data')
-want = {d: len(json.load(open(DATA + '/base/courses_%s.json' % d.lower()))) + len(glob.glob(DATA + '/auto/%s/*.json' % d))
-        for d in ('SL', 'GS')}
+EC = '--ec' in sys.argv   # Europa Cup page (_build/ec.html, published as ec/index.html): slalom only
+if EC: want = {'SL': len(json.load(open(DATA + '/ec/courses_sl.json')))}
+else: want = {d: len(json.load(open(DATA + '/base/courses_%s.json' % d.lower()))) + len(glob.glob(DATA + '/auto/%s/*.json' % d))
+              for d in ('SL', 'GS')}
 errors = []; problems = []
 # default: the plain page from build_page.py; with --encrypted: index.html, opened with PAGE_PASSWORD
 ENC = '--encrypted' in sys.argv
-PAGE = 'index.html' if ENC else os.path.join('_build', 'page.html')
+PAGE = (os.path.join('ec', 'index.html') if EC else 'index.html') if ENC else os.path.join('_build', 'ec.html' if EC else 'page.html')
 PW = os.environ.get('PAGE_PASSWORD', '') if ENC else ''
 if ENC and not PW: sys.exit('PAGE_PASSWORD not set')
 with sync_playwright() as p:
@@ -50,7 +52,7 @@ with sync_playwright() as p:
             pg.evaluate('()=>window.scrollTo(0,0)')
         tabs = pg.eval_on_selector_all('.tabs .tab', 'b=>b.map(x=>x.dataset.tab||x.getAttribute("data-t")||x.textContent.trim())')
         n_tabs = pg.eval_on_selector_all('.tabs .tab', 'b=>b.length')
-        for d in ('SL', 'GS'):
+        for d in want:
             pg.evaluate('d=>__KS.setDisc(d)', d); pg.wait_for_timeout(200)
             have = pg.evaluate('()=>__KS.courses.length')
             if have != want[d]: problems.append('%dpx %s: page has %d courses, data %d' % (vw, d, have, want[d]))
@@ -67,7 +69,7 @@ if ENC:
     # update notice: same version -> no notice; newer version online -> notice, "Refresh" reloads and the browser
     # stays signed in (fixed salt)
     import http.server, threading, functools, shutil, tempfile
-    tmp = tempfile.mkdtemp(); shutil.copy(os.path.join(ROOT, 'index.html'), tmp); shutil.copy(os.path.join(ROOT, 'version.json'), tmp)
+    tmp = tempfile.mkdtemp(); shutil.copy(os.path.join(ROOT, PAGE), tmp); shutil.copy(os.path.join(ROOT, os.path.dirname(PAGE), 'version.json'), tmp)
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=tmp))
@@ -87,5 +89,5 @@ if ENC:
     srv.shutdown()
 for e in errors: print('ERROR', e)
 for q in problems: print('PROBLEM', q)
-print('checked%s: SL %d, GS %d courses, %d tabs' % (' (encrypted, opened with password)' if ENC else '', want['SL'], want['GS'], n_tabs))
+print('checked%s%s: %s courses, %d tabs' % (' EC' if EC else '', ' (encrypted, opened with password)' if ENC else '', ', '.join('%s %d' % kv for kv in want.items()), n_tabs))
 sys.exit(1 if errors or problems else 0)

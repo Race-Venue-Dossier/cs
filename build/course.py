@@ -79,8 +79,8 @@ def from_pdf(path, name=None):
     # ('39 Open 10.38 10'); it is the finish when the plan shows one gate marker fewer than the table rows
     fin_from_mark = False
     if G and G[-1]['type'] == 'Open' and G[-1]['offset'] is None and G[-1]['angle'] is None:
-        gate_marks = [m for m in pl['marks'] if tuple(m[2]) != ks_lib.GREEN]
-        greens = [m for m in pl['marks'] if tuple(m[2]) == ks_lib.GREEN]
+        gate_marks = [m for m in pl['marks'] if not ks_lib.is_green(tuple(m[2]))]
+        greens = [m for m in pl['marks'] if ks_lib.is_green(tuple(m[2]))]
         if len(gate_marks) == len(G) - 1 and len(greens) == 2:
             G[-1]['type'] = 'Finish'
         elif len(gate_marks) == len(G) and len(greens) == 1:

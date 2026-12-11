@@ -85,6 +85,8 @@ NAT = {'Sölden': 'AUT', 'Levi': 'FIN', 'Gurgl': 'AUT', 'Copper Mountain': 'USA'
        'Špindlerův Mlýn': 'CZE', 'Kitzbühel': 'AUT', 'Schladming': 'AUT', 'Bormio': 'ITA', "Cortina d'Ampezzo": 'ITA',
        'Åre': 'SWE', 'Hafjell': 'NOR'}
 GREEN = (0.45, 0.77, 0.46); RED = (0.89, 0.29, 0.2)
+def is_green(col):   # start/finish marker; some exports round the colour differently (0.45 or 0.46)
+    return len(col) == 3 and all(abs(a - b) <= 0.02 for a, b in zip(col, GREEN))
 
 def build(r, G, pl):
     fin = G[-1]; gates = G[:-1]
@@ -96,7 +98,7 @@ def build(r, G, pl):
     sx = (vl[1] - vl[0]) / xstep; sy = (hl[1] - hl[0]) / ystep
     assert abs(sx - sy) < 0.01 * sx, (r['file'], sx, sy)
     M = sorted(pl['marks'], key=lambda m: m[1])
-    gm = [m for m in M if tuple(m[2]) != GREEN]; gr = [m for m in M if tuple(m[2]) == GREEN]
+    gm = [m for m in M if not is_green(tuple(m[2]))]; gr = [m for m in M if is_green(tuple(m[2]))]
     assert len(gm) == len(gates) and len(gr) == 2, r['file']
     st, fi = gr[0], gr[1]
     # order gate markers along the course: chain from the start, next gate = marker whose plan distance

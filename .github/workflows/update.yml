@@ -15,7 +15,7 @@ on:
         default: ''
   push:                          # publishes the committed (already encrypted) index.html
     branches: [main]
-    paths: ['index.html', 'version.json', '.github/workflows/**']
+    paths: ['index.html', 'version.json', 'ec/**', '.github/workflows/**']
 
 permissions:
   contents: write
@@ -65,11 +65,15 @@ jobs:
 
       - name: Build page
         if: github.event_name != 'push'
-        run: python build/build_page.py
+        run: |
+          python build/build_page.py
+          python build/build_page.py --ec
 
       - name: Test page (stops here on any problem - the published page stays as it is)
         if: github.event_name != 'push'
-        run: python build/check_page.py
+        run: |
+          python build/check_page.py
+          python build/check_page.py --ec
 
       - name: Export reference values for Gate-to-Gate (ref.json, aggregated values only)
         if: github.event_name != 'push'
@@ -79,13 +83,17 @@ jobs:
         if: github.event_name != 'push'
         env:
           PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
-        run: python build/encrypt.py
+        run: |
+          python build/encrypt.py
+          mkdir -p ec && python build/encrypt.py _build/ec.html ec/index.html
 
       - name: Test encrypted page (wrong password rejected, right one opens everything)
         if: github.event_name != 'push'
         env:
           PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
-        run: python build/check_page.py --encrypted
+        run: |
+          python build/check_page.py --encrypted
+          python build/check_page.py --encrypted --ec
 
       - name: Save data and page (data only encrypted)
         if: github.event_name != 'push'
@@ -95,7 +103,7 @@ jobs:
           python build/vault.py lock
           git config user.name "course-setting bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.enc index.html version.json ref.json
+          git add data.enc index.html version.json ref.json ec/index.html ec/version.json
           if git diff --cached --quiet; then echo "nothing new"; else
             git commit -m "Dropbox check $(date -u +%F): ${{ steps.sync.outputs.added || 0 }} added, ${{ steps.sync.outputs.pending || 0 }} under review"
             git push
@@ -103,7 +111,7 @@ jobs:
 
       - name: Nothing readable may be published or committed
         run: |
-          grep -q 'id="pw"' index.html && ! grep -q '__KS' index.html || { echo "index.html is not password protected - not publishing"; exit 1; }
+          for f in index.html ec/index.html; do [ -f $f ] || continue; grep -q 'id="pw"' $f && ! grep -q '__KS' $f || { echo "$f is not password protected - not publishing"; exit 1; }; done
           if git ls-files | grep -q '^data/'; then echo "plain data/ is in the repository - stopping"; exit 1; fi
           if [ -f ref.json ] && grep -qE '"gates"|"plan"|"recon"|dropbox' ref.json; then echo "ref.json contains course or Dropbox data - stopping"; exit 1; fi
 
@@ -130,7 +138,7 @@ jobs:
 
       - name: Prepare site
         if: steps.pages.outputs.type == 'workflow'
-        run: mkdir -p _site && cp index.html version.json _site/ && (cp ref.json _site/ 2>/dev/null || true) && touch _site/.nojekyll
+        run: mkdir -p _site && cp index.html version.json _site/ && (cp -r ec _site/ 2>/dev/null || true) && (cp ref.json _site/ 2>/dev/null || true) && touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3
         if: steps.pages.outputs.type == 'workflow'
