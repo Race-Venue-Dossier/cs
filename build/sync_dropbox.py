@@ -303,7 +303,8 @@ def main():
     def folder(p):   # prefix of the shared folder a manifest path belongs to (longest match, '' = first folder)
         return max((q for q in prefixes | {''} if p.startswith(q)), key=len)
     # a file counts as removed only when its own folder was checked and no longer holds it
-    gone = [p for p in man if p not in seen and man[p].get('status') != 'removed' and folder(p) in prefixes]
+    gone = [p for p in man if p not in seen and man[p].get('status') != 'removed' and folder(p) in prefixes
+            and not p.startswith('manual/')]   # handed over by hand: never in a Dropbox folder
     for p in gone:
         man[p]['status'] = 'removed'; changed = True
     pending = [{'path': p, 'note': v.get('note', ''), 'seen': v.get('seen')} for p, v in sorted(man.items()) if v['status'] == 'pending']
