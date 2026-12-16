@@ -243,6 +243,14 @@ def main():
     if man and not baseline:
         new = [p for _, p, _ in files if p not in man]
         if len(new) > a.max_new:
+            # counts only (the Actions log is public): files that only moved keep their content, so a changed folder
+            # layout shows as "new" files whose content equals files that disappeared
+            here = {p for _, p, _ in files}
+            gone = {v['sha'] for k, v in man.items() if k not in here and v.get('status') != 'removed' and not k.startswith('manual/')}
+            shas = {p: hashlib.sha1(zf.read(zi)).hexdigest() for zf, p, zi in files if p in set(new)}
+            moved = sum(1 for p in new if shas[p] in gone)
+            print('new paths: %d · same content as a file that disappeared: %d · disappeared: %d · files now: %d · known: %d'
+                  % (len(new), moved, len(gone), len(files), len(man)))
             raise SystemExit('%d files look new (limit %d): has the Dropbox folder layout changed? Nothing saved. '
                              'Check the paths, or run with --max-new to accept.' % (len(new), a.max_new))
     for zf, path, zi in files:
