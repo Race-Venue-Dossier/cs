@@ -240,17 +240,31 @@ def main():
     t = now(); added = []; new_pending = []; changed = False
     seen = set()
     files = sorted(((zf, p, zi) for zf, pre, ren in zips for p, zi in entries(zf, pre, ren)), key=lambda x: x[1])
+    moved = 0
     if man and not baseline:
         new = [p for _, p, _ in files if p not in man]
+        # moved or renamed in Dropbox: a "new" path whose content equals a file that disappeared takes over that file's
+        # entry (status, course, review), so it is neither read again nor listed as under review again. The old entry
+        # stays (status 'removed'), so corrections keyed by the old path keep working.
+        here = {p for _, p, _ in files}
+        gone = {}
+        for k, v in sorted(man.items()):
+            if k not in here and v.get('status') != 'removed' and not k.startswith('manual/'):
+                gone.setdefault(v['sha'], []).append(k)
+        if new and gone:
+            for zf, p, zi in files:
+                if p not in man and not p.startswith('manual/'):
+                    sha = hashlib.sha1(zf.read(zi)).hexdigest()
+                    if gone.get(sha):
+                        o = gone[sha].pop(0)
+                        man[p] = dict(man[o], seen=t, moved_from=o)
+                        man[o]['status'] = 'removed'; man[o]['moved_to'] = p
+                        moved += 1; changed = True
+            new = [p for p in new if p not in man]
+        if moved: print('moved or renamed in Dropbox: %d file(s), status taken over' % moved)
         if len(new) > a.max_new:
-            # counts only (the Actions log is public): files that only moved keep their content, so a changed folder
-            # layout shows as "new" files whose content equals files that disappeared
-            here = {p for _, p, _ in files}
-            gone = {v['sha'] for k, v in man.items() if k not in here and v.get('status') != 'removed' and not k.startswith('manual/')}
-            shas = {p: hashlib.sha1(zf.read(zi)).hexdigest() for zf, p, zi in files if p in set(new)}
-            moved = sum(1 for p in new if shas[p] in gone)
-            print('new paths: %d · same content as a file that disappeared: %d · disappeared: %d · files now: %d · known: %d'
-                  % (len(new), moved, len(gone), len(files), len(man)))
+            # counts only (the Actions log is public)
+            print('new paths after moved files: %d · files now: %d · known: %d' % (len(new), len(files), len(man)))
             raise SystemExit('%d files look new (limit %d): has the Dropbox folder layout changed? Nothing saved. '
                              'Check the paths, or run with --max-new to accept.' % (len(new), a.max_new))
     for zf, path, zi in files:
