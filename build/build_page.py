@@ -359,6 +359,11 @@ MOBILE_CSS = """<style id="ks-mobile">
   .seg.disc button{padding:0 9px}
   .tab{padding:0 6px}
 }
+@media (max-width:340px){
+  .bar-in{gap:0 5px}.brand{margin-right:0}
+  .seg.disc button{padding:0 7px;font-size:11.5px}
+  .bar-meta{margin-left:4px}
+}
 </style>
 """
 MOBILE_JS = """<script>(function(){
@@ -381,7 +386,7 @@ MOBILE_JS = """<script>(function(){
       if(t.querySelector('.tl'))return;
       var tn=Array.prototype.find.call(t.childNodes,function(n){return n.nodeType===3&&n.textContent.trim()});if(!tn)return;
       var full=tn.textContent.trim(),a=document.createElement('span'),b=document.createElement('span');
-      a.className='tl';a.textContent=full;b.className='ts';b.textContent=SHORT[full]||full;b.setAttribute('aria-hidden','true');
+      a.className='tl';a.textContent=full;b.className='ts';b.textContent=SHORT[full]||full;t.setAttribute('aria-label',full);
       t.replaceChild(b,tn);t.insertBefore(a,b);
     });
   }
