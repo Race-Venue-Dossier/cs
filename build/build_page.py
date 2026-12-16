@@ -115,6 +115,8 @@ a="if(s.pts.length>1)sv('path',{d:dd"; assert a in page; page=page.replace(a,"if
 # ---- scatter: mean labels outside the plot, point labels placed where they cover no dot
 def rep(page,a,b):
     assert a in page,a[:60]; return page.replace(a,b)
+page=rep(page,"smooth:false,sortK:'date',sortDir:1,","smooth:false,sortK:'date',sortDir:-1,srt2:1,")
+page=rep(page,"if(saved)for(var k0 in saved)if(k0 in S)S[k0]=saved[k0]}catch(e){}","if(saved)for(var k0 in saved)if(k0 in S)S[k0]=saved[k0]}catch(e){}\nif(saved&&!('srt2' in saved)){S.sortK='date';S.sortDir=-1}")
 page=rep(page,"function chartBox(draw){var box=el('div',{class:'chart'});charts.push({el:box,draw:draw});return box}","function chartBox(draw,fill){var box=el('div',{class:'chart'+(fill?' fill':''),style:fill>1?'--minh:'+fill+'px':null});charts.push({el:box,draw:draw,fill:!!fill});return box}")
 page=rep(page,"function drawAll(){charts.forEach(function(c){var w=c.el.clientWidth;if(w>40){c.el.replaceChildren();c.draw(c.el,w)}})}","""function drawAll(){
   // charts marked «fill» are drawn last, at the height their card got from its neighbour in the row
@@ -173,14 +175,31 @@ def pack(C):
         data.append({'f':c['file'],'dt':c['date'],'v':c['venue'],'nat':c['nat'],'ser':c['series'],'k':c['kind'],'se':c['season'],'tc':1 if c['tc'] else 0,'r':c['run'],
                      'lab':c['label'],'pi':c['piste'],'st':c['setter'],'src':c['src'],'fin':fin,'G':G,'rc':1 if c.get('recon') else 0})
     return data
+# one name per venue: names taken from file names (hyphens) or written differently for the same place
+VENUE_ALIAS={'Copper-Mountain':'Copper Mountain','Beaver-Creek':'Beaver Creek','Alta-Badia':'Alta Badia','Kranjska-Gora':'Kranjska Gora',
+             'Val-d-Isere':"Val d'Isère",'Madonna-di-Campiglio':'Madonna di Campiglio','Palisades-Tahoe':'Palisades Tahoe',
+             'Sun-Valley':'Sun Valley','Pozza di Fassa':'Val di Fassa'}
+DROPPED={}
+def dedupe(C,d):
+    """the same course uploaded twice (identical gates, same day, venue, kind and run, e.g. one export saved under two
+    file names) counts once: the copy with a label (Part 1/2, session) is kept, otherwise the first file name"""
+    seen={}; out=[]; drop=[]
+    for c in sorted(C,key=lambda c:(not c.get('label'),c['file'])):
+        k=(c['date'],c['kind'],c['venue'],c['run'],json.dumps(c['gates'],sort_keys=True))
+        if k in seen: drop.append(c['file']); continue
+        seen[k]=c; out.append(c)
+    if drop: print('%s: %d duplicate course(s) left out: %s'%(d,len(drop),', '.join(drop)))
+    DROPPED[d]=len(drop)
+    return out
 def courses(d):
     if EC:
         C=json.load(open(DATA+'/ec/courses_%s.json'%d.lower(),encoding='utf-8'))
-        C.sort(key=lambda c:(c['date'],c['kind'],c['venue'],c['run'],c['label'],c['file']))
-        return C
-    C=json.load(open(DATA+'/base/courses_%s.json'%d.lower(),encoding='utf-8'))
-    for f in sorted(glob.glob(DATA+'/auto/%s/*.json'%d)):
-        C.append(json.load(open(f,encoding='utf-8')))
+    else:
+        C=json.load(open(DATA+'/base/courses_%s.json'%d.lower(),encoding='utf-8'))
+        for f in sorted(glob.glob(DATA+'/auto/%s/*.json'%d)):
+            C.append(json.load(open(f,encoding='utf-8')))
+    for c in C: c['venue']=VENUE_ALIAS.get(c['venue'],c['venue'])
+    C=dedupe(C,d)
     C.sort(key=lambda c:(c['date'],c['kind'],c['venue'],c['run'],c['label'],c['file']))
     return C
 DISCS=['SL'] if EC else ['SL','GS']
@@ -266,9 +285,14 @@ def ec_page(page):
      json.dumps('%d runs come as Excel without a course plan: the plan is rebuilt from distances, pitches and angles (checked on EC runs with a measured plan: 1 to 3 m off over a 600 m course). Gate values are taken as measured.'%nx),
      json.dumps('No training courses yet. Two files name run 1 and run 2 with different dates (Berchtesgaden 18/19 Jan 2025, Crans-Montana 12/13 Jan 2026); dates are taken from the file names.'))+page[j:]
     return page
+PWA_META=('<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n'
+          '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="%s">\n'
+          '<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">\n<meta name="theme-color" content="#1b212b" media="(prefers-color-scheme: dark)">\n'
+          '<link rel="apple-touch-icon" href="%sicon-180.png">\n<link rel="manifest" href="%smanifest.webmanifest">\n')%(('Course EC','../','../') if EC else ('Course setting','',''))
 def finish(page,dj,lang):
     page=page.replace('<!--__LOGO__-->',logo).replace('/*__DATA__*/null',dj).replace('/*__META__*/null',mj)
     full=('<!DOCTYPE html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'%lang
+          +PWA_META
           +page.replace('</style>\n\n<header','</style>\n</head>\n<body>\n<header',1)+'</body>\n</html>\n')
     assert '</head>\n<body>' in full
     return page,full
@@ -294,6 +318,7 @@ en_page,en_full=finish(en,json.dumps(den,ensure_ascii=False,separators=(',',':')
 # phone layout (up to 560 px): smaller type, one-line explanations with "More", one-line column titles with the
 # colour dot in front, first column kept in place when a wide table scrolls sideways
 MOBILE_CSS = """<style id="ks-mobile">
+.tab .ts{display:none}
 @media (max-width:560px){
   body{font-size:13px}
   .page{padding-inline:12px}
@@ -321,6 +346,18 @@ MOBILE_CSS = """<style id="ks-mobile">
   .cq .tbl.cmpt th .gd{display:inline-block;width:7px;height:7px;margin:0 3px 1px 0;vertical-align:middle}
   .cq .tbl.cmpt td{padding:7px 5px}
   .cq .tbl.cmpt td.l{white-space:normal;line-height:1.25}
+  /* iOS zooms into a field with text under 16 px */
+  select.sel,.ch select.sel{font-size:16px}
+  .ch select.sel{padding-block:3px;font-weight:550}
+  .count{white-space:normal;min-width:0;text-align:right}
+  .tabs{overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab .ts{display:inline}.tab .tl{display:none}
+}
+@media (max-width:400px){
+  .bar-in{padding-inline:12px;gap:0 8px}
+  .seg.disc button{padding:0 9px}
+  .tab{padding:0 6px}
 }
 </style>
 """
@@ -337,8 +374,19 @@ MOBILE_JS = """<script>(function(){
       p.insertAdjacentElement('afterend',b);
     });
   }
-  new MutationObserver(function(){prep()}).observe(document.body,{childList:true,subtree:true});
-  prep();
+  // phone: short tab labels so all four tabs fit in one line (the full label stays for wider screens)
+  var SHORT={'Season timeline':'Timeline','Course detail':'Detail'};
+  function tabs(){
+    document.querySelectorAll('.tab').forEach(function(t){
+      if(t.querySelector('.tl'))return;
+      var tn=Array.prototype.find.call(t.childNodes,function(n){return n.nodeType===3&&n.textContent.trim()});if(!tn)return;
+      var full=tn.textContent.trim(),a=document.createElement('span'),b=document.createElement('span');
+      a.className='tl';a.textContent=full;b.className='ts';b.textContent=SHORT[full]||full;b.setAttribute('aria-hidden','true');
+      t.replaceChild(b,tn);t.insertBefore(a,b);
+    });
+  }
+  new MutationObserver(function(){prep();tabs()}).observe(document.body,{childList:true,subtree:true});
+  prep();tabs();
 })();</script>
 """
 assert en_full.count('</head>') == 1
@@ -356,7 +404,8 @@ if EC:
                 ("' race runs · '+of(L,'T').length+' training courses'","' race runs'")):
         assert en_full.count(a)==1,a; en_full=en_full.replace(a,b)
 os.makedirs(ROOT+'/_build',exist_ok=True)
-open(ROOT+'/_build/'+('ec.html' if EC else 'page.html'),'w',encoding='utf-8').write(en_full)   # plain page; published only encrypted (build/encrypt.py)
+open(ROOT+'/_build/'+('ec.html' if EC else 'page.html'),'w',encoding='utf-8').write(en_full)
+json.dump({d:len(C) for d,C in COURSES.items()},open(ROOT+'/_build/'+('ec' if EC else 'page')+'_counts.json','w'))   # plain page; published only encrypted (build/encrypt.py)
 # leftovers: literals that still look German
 lits=sorted(set(re.findall(r"'((?:[^'\\\n]|\\.)*)'",body)))
 rx=re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|mit|von|für|nicht|Tor|Tore|Toren|Kurs|Kurse|Lauf|Läufe|Rennen|Abstand|Winkel|Neigung|Saison|Ort|Alle|kein|keine|pro|zum|im|als|aus|auf|Figur|Figuren|Teil|Datum|Quelle|Mittel|Auswahl|Klick|gewertet|Vergleich)\b")

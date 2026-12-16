@@ -9,6 +9,14 @@ EC = '--ec' in sys.argv   # Europa Cup page (_build/ec.html, published as ec/ind
 if EC: want = {'SL': len(json.load(open(DATA + '/ec/courses_sl.json')))}
 else: want = {d: len(json.load(open(DATA + '/base/courses_%s.json' % d.lower()))) + len(glob.glob(DATA + '/auto/%s/*.json' % d))
               for d in ('SL', 'GS')}
+# build_page.py leaves out courses uploaded twice (identical gates): it writes the counts it put on the page; the page
+# must show exactly those, and never more than the data set holds
+_cnt = os.path.join(ROOT, '_build', ('ec' if EC else 'page') + '_counts.json')
+if os.path.exists(_cnt):
+    built = json.load(open(_cnt))
+    for d in want:
+        assert built[d] <= want[d] and want[d] - built[d] <= 10, ('duplicates left out', d, want[d], built[d])
+        want[d] = built[d]
 errors = []; problems = []
 # default: the plain page from build_page.py; with --encrypted: index.html, opened with PAGE_PASSWORD
 ENC = '--encrypted' in sys.argv
@@ -17,7 +25,7 @@ PW = os.environ.get('PAGE_PASSWORD', '') if ENC else ''
 if ENC and not PW: sys.exit('PAGE_PASSWORD not set')
 with sync_playwright() as p:
     br = p.chromium.launch()
-    for vw in (1400, 390):
+    for vw in (1400, 390, 320):
         ctx = br.new_context(viewport={'width': vw, 'height': 900}); pg = ctx.new_page()
         pg.on('pageerror', lambda e: errors.append('%dpx: %s' % (vw, e)))
         pg.on('console', lambda m: m.type == 'error' and errors.append('%dpx console: %s' % (vw, m.text)))
@@ -60,9 +68,9 @@ with sync_playwright() as p:
                 pg.locator('.tabs .tab').nth(i).click(); pg.wait_for_timeout(250)
                 svgs = pg.evaluate('()=>document.querySelectorAll(".page svg").length')
                 if svgs < 2: problems.append('%dpx %s tab %d (%s): nothing drawn' % (vw, d, i, tabs[i] if i < len(tabs) else '?'))
-        if vw == 390:
+        if vw <= 390:
             over = pg.evaluate('()=>document.documentElement.scrollWidth-window.innerWidth')
-            if over > 2: problems.append('390px: page scrolls sideways by %dpx' % over)
+            if over > 2: problems.append('%dpx: page scrolls sideways by %dpx' % (vw, over))
         ctx.close()
     br.close()
 if ENC:

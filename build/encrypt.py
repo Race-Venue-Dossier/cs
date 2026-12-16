@@ -85,6 +85,16 @@ blob = json.dumps({'s': b64(salt), 'i': b64(iv), 'n': ITER, 'c': b64(ct)})
 m = re.search(r'<svg viewBox="[^"]+" role="img" aria-label="Swiss-Ski">.*?</svg>', page, re.S)
 logo = m.group(0) if m else '<b>Swiss-Ski</b>'
 
+# home screen (iPhone "Add to Home Screen", Android install): icon and manifest at the site root, the EC page one level down
+_up = '../' if os.path.basename(os.path.dirname(os.path.abspath(dst))) == 'ec' else ''
+PWA = ('<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n'
+       '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n'
+       '<meta name="apple-mobile-web-app-title" content="%s">\n'
+       '<meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)">\n'
+       '<meta name="theme-color" content="#1b212b" media="(prefers-color-scheme: dark)">\n'
+       '<link rel="apple-touch-icon" href="%sicon-180.png">\n<link rel="manifest" href="%smanifest.webmanifest">'
+       ) % ('Course EC' if _up else 'Course setting', _up, _up)
+
 html = '''<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -92,6 +102,7 @@ html = '''<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Course Setting Men</title>
+__PWA__
 <style>
 :root{--ink:#14181f;--muted:#6b7785;--line:#e6e9ee;--bg:#f4f6f9;--surface:#fff;--field:#fff;--red:#DA291C;--red-d:#B11E14;
 --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
@@ -176,7 +187,7 @@ f.addEventListener('submit',function(ev){
 </script>
 </body>
 </html>
-'''.replace('__LOGO__', logo).replace('__BLOB__', blob)
+'''.replace('__LOGO__', logo).replace('__BLOB__', blob).replace('__PWA__', PWA)
 open(dst, 'w', encoding='utf-8').write(html)
 with open(os.path.join(os.path.dirname(dst), 'version.json'), 'w') as f:
     json.dump({'v': version}, f); f.write('\n')

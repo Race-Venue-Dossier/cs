@@ -2,7 +2,10 @@ name: Daily Dropbox update
 
 on:
   schedule:
-    - cron: '17 4 * * *'        # every day 05:17 Swiss winter time (06:17 summer time)
+    # GitHub often starts scheduled runs hours late or skips them; the reliable start is the planned task on the Mac
+    # (14:00, workflow_dispatch). Two times give the schedule a second chance on days the Mac is off.
+    - cron: '17 4 * * *'        # 05:17 Swiss winter time
+    - cron: '43 10 * * *'       # 11:43 Swiss winter time
   workflow_dispatch:             # "Run workflow" button in the Actions tab
     inputs:
       pdf_url:
@@ -15,7 +18,7 @@ on:
         default: ''
   push:                          # publishes the committed (already encrypted) index.html
     branches: [main]
-    paths: ['index.html', 'version.json', 'ec/**', '.github/workflows/**']
+    paths: ['index.html', 'version.json', 'ec/**', 'icon-*.png', 'manifest.webmanifest', '.github/workflows/**']
 
 permissions:
   contents: write
@@ -34,9 +37,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: github.event_name != 'push'
         with:
           python-version: '3.12'
@@ -138,9 +141,9 @@ jobs:
 
       - name: Prepare site
         if: steps.pages.outputs.type == 'workflow'
-        run: mkdir -p _site && cp index.html version.json _site/ && (cp -r ec _site/ 2>/dev/null || true) && (cp ref.json _site/ 2>/dev/null || true) && touch _site/.nojekyll
+        run: mkdir -p _site && cp index.html version.json _site/ && (cp -r ec _site/ 2>/dev/null || true) && (cp ref.json _site/ 2>/dev/null || true) && cp icon-180.png icon-512.png manifest.webmanifest _site/ && touch _site/.nojekyll
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: steps.pages.outputs.type == 'workflow'
         with:
           path: _site
@@ -149,7 +152,7 @@ jobs:
         id: deploy
         if: steps.pages.outputs.type == 'workflow'
         continue-on-error: true
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
       # GitHub sometimes does not find the artifact it just stored ("No artifacts named github-pages"):
       # wait a minute and deploy again
@@ -159,4 +162,4 @@ jobs:
 
       - name: Deploy to GitHub Pages (second attempt)
         if: steps.pages.outputs.type == 'workflow' && steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

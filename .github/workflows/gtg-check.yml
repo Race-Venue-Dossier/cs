@@ -1,8 +1,10 @@
 name: New Gate-to-Gate race courses
 
-# Checks every 20 minutes whether Gate-to-Gate published new race courses (kurs/rennkurse.json, written
-# after every new coach report). If so, the daily update runs right away, so the common reference ref.json
-# already contains the new race when the coaches open the coach link - not only the next morning (Vonsie, 07.12.2026).
+# Checks whether Gate-to-Gate published new race courses (kurs/rennkurse.json, written after every new coach
+# report). If so, the daily update runs right away, so the common reference ref.json contains the new race before
+# the next morning (Vonsie, 07.12.2026). Scheduled every 20 minutes, but GitHub throttles frequent schedules: in
+# practice it runs about twice a day (checked 16.12.2026). A start within minutes needs the Gate-to-Gate action to
+# start update.yml itself (workflow_dispatch with a token that may run workflows in this repository).
 on:
   schedule:
     - cron: '7,27,47 * * * *'
@@ -21,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github
       - name: Compare with the last version used

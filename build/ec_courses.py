@@ -18,7 +18,7 @@ sys.path.insert(0, B)
 import course, ks_lib
 
 RX = re.compile(r'(\d{4}-\d{2}-\d{2})_(.+?)_+(EC)_(Men|Women)_(SL|GS)_(\d)Run')
-VENUE = {'Val-di-Fassa': 'Val di Fassa', 'Pozza': 'Pozza di Fassa', 'Gstaad-Saanenland': 'Gstaad', 'Klaeppen': 'Kläppen',
+VENUE = {'Val-di-Fassa': 'Val di Fassa', 'Pozza': 'Val di Fassa', 'Pozza-di-Fassa': 'Val di Fassa', 'Gstaad-Saanenland': 'Gstaad', 'Klaeppen': 'Kläppen',
          'Klappen': 'Kläppen', 'Storklinten': 'Storklinten', 'Storklinton': 'Storklinten', 'Baqueira': 'Baqueira-Beret'}
 NAT = {'Obereggen': 'ITA', 'Val di Fassa': 'ITA', 'Pozza di Fassa': 'ITA', 'Jaun': 'SUI', 'Berchtesgaden': 'GER', 'Levi': 'FIN',
        'Narvik': 'NOR', 'Gstaad': 'SUI', 'Kläppen': 'SWE', 'Hafjell': 'NOR', 'Baqueira-Beret': 'ESP', 'Norefjell': 'NOR',

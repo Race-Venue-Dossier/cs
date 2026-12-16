@@ -1,0 +1,52 @@
+name: Test build (no publishing)
+
+# Runs on every push to a test/ or fix/ branch: builds the page from the encrypted data with the changed scripts and
+# runs all page tests (plain and encrypted, desktop and phone). Nothing is committed, uploaded or published.
+on:
+  push:
+    branches: ['test/**', 'fix/**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: build/requirements.txt
+      - name: Install
+        run: |
+          pip install -r build/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Open encrypted data
+        env:
+          PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
+        run: python build/vault.py unlock
+      - name: Build
+        run: |
+          python build/build_page.py
+          python build/build_page.py --ec
+      - name: Test page
+        run: |
+          python build/check_page.py
+          python build/check_page.py --ec
+      - name: Reference values (not saved)
+        run: python build/export_ref.py
+      - name: Encrypt and test encrypted page (not saved)
+        env:
+          PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
+        run: |
+          python build/encrypt.py
+          mkdir -p ec && python build/encrypt.py _build/ec.html ec/index.html
+          python build/check_page.py --encrypted
+          python build/check_page.py --encrypted --ec
+          grep -c 'apple-touch-icon' index.html ec/index.html
+      - name: Remove plain data
+        if: always()
+        run: rm -rf data _build

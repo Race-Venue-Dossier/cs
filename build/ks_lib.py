@@ -78,7 +78,7 @@ def meta_from_name(fn):
 
 VENUE = {'Soelden': 'Sölden', 'Val-d-Isere': "Val d'Isère", 'Beaver-Creek': 'Beaver Creek', 'Alta-Badia': 'Alta Badia',
          'Kranjska-Gora': 'Kranjska Gora', 'Madonna-di-Campiglio': 'Madonna di Campiglio', 'Spindleruv-Mlyn': 'Špindlerův Mlýn',
-         'Kitzbuhel': 'Kitzbühel', 'Are': 'Åre', 'Copper': 'Copper Mountain', 'Cortina': "Cortina d'Ampezzo"}
+         'Kitzbuhel': 'Kitzbühel', 'Are': 'Åre', 'Copper': 'Copper Mountain', 'Copper-Mountain': 'Copper Mountain', 'Cortina': "Cortina d'Ampezzo"}
 NAT = {'Sölden': 'AUT', 'Levi': 'FIN', 'Gurgl': 'AUT', 'Copper Mountain': 'USA', 'Tremblant': 'CAN', 'Beaver Creek': 'USA',
        "Val d'Isère": 'FRA', 'Courchevel': 'FRA', 'Alta Badia': 'ITA', 'Semmering': 'AUT', 'Kranjska Gora': 'SLO',
        'Madonna di Campiglio': 'ITA', 'Adelboden': 'SUI', 'Flachau': 'AUT', 'Wengen': 'SUI', 'Kronplatz': 'ITA',
